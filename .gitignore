@@ -1,0 +1,9 @@
+.DS_Store
+.AppleDouble
+*.ipa
+*.xcarchive
+DerivedData/
+.swiftpm/
+.env
+.env.*
+!.env.example

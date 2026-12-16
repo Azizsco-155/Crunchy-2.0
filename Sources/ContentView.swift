@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var refreshID = 0
+    @State private var selectedAnime: Anime?
 
     private let service = AnimeCatalogService()
 
@@ -103,6 +104,9 @@ struct ContentView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .tint(.orange)
+        .sheet(item: $selectedAnime) { anime in
+            AnimeDetailView(anime: anime)
+        }
         .task(id: requestKey) {
             do {
                 try await Task.sleep(nanoseconds: 1_100_000_000)
@@ -176,6 +180,8 @@ struct ContentView: View {
         .padding(12)
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 18))
+        .contentShape(Rectangle())
+        .onTapGesture { selectedAnime = anime }
     }
 
     @MainActor

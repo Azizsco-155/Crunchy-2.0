@@ -4,6 +4,7 @@ struct Anime: Decodable, Identifiable {
     let malID: Int
     let title: String
     let titleEnglish: String?
+    let synopsis: String?
     let episodes: Int?
     let year: Int?
     let genres: [AnimeGenre]
@@ -26,6 +27,7 @@ struct Anime: Decodable, Identifiable {
         case malID = "mal_id"
         case title
         case titleEnglish = "title_english"
+        case synopsis
         case episodes
         case year
         case genres
@@ -143,5 +145,118 @@ struct AnimeCatalogService {
         } catch {
             throw AnimeCatalogError.invalidResponse
         }
+    }
+}
+
+struct AnimeStreamingLink: Identifiable {
+    let name: String
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
+private struct AnimeStreamingResponse: Decodable {
+    let data: [AnimeStreamingLinkRecord]
+}
+
+private struct AnimeStreamingLinkRecord: Decodable {
+    let name: String
+    let url: String
+}
+
+struct AnimeStreamingService {
+    // Only surface links on recognized provider domains; never embed or proxy their video streams.
+    private let allowedDomains = [
+        "crunchyroll.com", "netflix.com", "primevideo.com", "amazon.com",
+        "disneyplus.com", "youtube.com", "youtu.be", "apple.com",
+        "bilibili.tv", "iq.com", "tubitv.com", "pluto.tv", "viu.com",
+        "canalplus.com", " ADN.com"
+    ]
+
+    func fetchOfficialLinks(animeID: Int) async throws -> [AnimeStreamingLink] {
+        let url = URL(string: "https://api.jikan.moe/v4/anime/\(animeID)/streaming")!
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
+            throw AnimeCatalogError.serviceUnavailable
+        }
+        let records = try JSONDecoder().decode(AnimeStreamingResponse.self, from: data).data
+        return records.compactMap { record in
+            guard let url = URL(string: record.url), url.scheme == "https",
+                  let host = url.host?.lowercased(),
+                  allowedDomains.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else {
+                return nil
+            }
+            return AnimeStreamingLink(name: record.name, url: url)
+        }
+    }
+}
+
+private struct MyMemoryTranslationResponse: Decodable {
+    struct Translation: Decodable {
+        let translatedText: String
+    }
+    let responseStatus: Int
+    let responseData: Translation
+
+    enum CodingKeys: String, CodingKey {
+        case responseStatus
+        case responseData
+    }
+}
+
+enum FrenchSynopsisTranslator {
+    static func translate(_ text: String, cacheKey: String) async throws -> String {
+        if let cached = UserDefaults.standard.string(forKey: cacheKey), !cached.isEmpty {
+            return cached
+        }
+
+        let chunks = split(text, maximumUTF8Bytes: 420)
+        var translatedChunks: [String] = []
+        for chunk in chunks {
+            try Task.checkCancellation()
+            translatedChunks.append(try await translateChunk(chunk))
+        }
+        let result = translatedChunks.joined(separator: " ")
+        UserDefaults.standard.set(result, forKey: cacheKey)
+        return result
+    }
+
+    private static func translateChunk(_ text: String) async throws -> String {
+        var components = URLComponents(string: "https://api.mymemory.translated.net/get")!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: text),
+            URLQueryItem(name: "langpair", value: "en|fr")
+        ]
+        var request = URLRequest(url: components.url!)
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
+            throw AnimeCatalogError.serviceUnavailable
+        }
+        let decoded = try JSONDecoder().decode(MyMemoryTranslationResponse.self, from: data)
+        guard decoded.responseStatus == 200, !decoded.responseData.translatedText.isEmpty else {
+            throw AnimeCatalogError.serviceUnavailable
+        }
+        return decoded.responseData.translatedText
+    }
+
+    private static func split(_ text: String, maximumUTF8Bytes: Int) -> [String] {
+        var chunks: [String] = []
+        var current = ""
+        for word in text.split(whereSeparator: \.isWhitespace) {
+            let value = String(word)
+            let candidate = current.isEmpty ? value : current + " " + value
+            if candidate.utf8.count > maximumUTF8Bytes && !current.isEmpty {
+                chunks.append(current)
+                current = value
+            } else {
+                current = candidate
+            }
+        }
+        if !current.isEmpty { chunks.append(current) }
+        return chunks
     }
 }

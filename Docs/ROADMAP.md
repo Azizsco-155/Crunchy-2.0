@@ -5,15 +5,17 @@
 - [x] Écran d’accueil SwiftUI
 - [x] Recherche et filtre par genre
 - [x] Suivi temporaire en mémoire
-- [x] Contenu de démonstration explicitement fictif
+- [x] Recherche réelle et catalogue populaire via Jikan v4
+- [x] Filtres de genre, affiches et gestion des erreurs réseau
+- [x] Mention de la source et avertissement sur les quotas
 
 ## À concevoir
 
 1. Confirmer les fonctions prioritaires : découverte, calendrier, suivi, listes ou recommandations.
 2. Définir une identité visuelle originale et les langues prises en charge.
-3. Choisir une API/catalogue avec droits d’utilisation appropriés; documenter les conditions et l’attribution exigée.
-4. Persister favoris et progression avec les mécanismes iOS adaptés.
-5. Tester navigation, VoiceOver, Dynamic Type, états vides et gestion réseau.
+3. Valider les conditions d’utilisation et droits d’affichage Jikan/MyAnimeList avant publication.
+4. Ajouter pagination et fiche détaillée, puis persister favoris et progression avec les mécanismes iOS adaptés.
+5. Ajouter une stratégie de cache respectueuse du service et tester navigation, VoiceOver, Dynamic Type, états vides et réseau.
 
 ## Hors périmètre du squelette
 

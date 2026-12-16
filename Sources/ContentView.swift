@@ -1,31 +1,18 @@
 import SwiftUI
 
-private struct Anime: Identifiable {
-    let id: Int
-    let title: String
-    let genre: String
-    let year: Int
-    let episodes: Int
-}
-
 struct ContentView: View {
     @State private var searchText = ""
-    @State private var selectedGenre = "Tout"
+    @State private var selectedGenre = AnimeGenreFilter.all[0]
     @State private var followedIDs: Set<Int> = []
+    @State private var animeList: [Anime] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var refreshID = 0
 
-    private let genres = ["Tout", "Aventure", "Fantaisie", "Drame", "Science-fiction"]
-    private let animeList = [
-        Anime(id: 1, title: "Les étoiles de Minuit", genre: "Aventure", year: 2025, episodes: 12),
-        Anime(id: 2, title: "Jardin des esprits", genre: "Fantaisie", year: 2024, episodes: 24),
-        Anime(id: 3, title: "Demain, ailleurs", genre: "Science-fiction", year: 2025, episodes: 10),
-        Anime(id: 4, title: "La dernière saison", genre: "Drame", year: 2023, episodes: 12),
-    ]
+    private let service = AnimeCatalogService()
 
-    private var filteredAnime: [Anime] {
-        animeList.filter { anime in
-            (selectedGenre == "Tout" || anime.genre == selectedGenre) &&
-            (searchText.isEmpty || anime.title.localizedCaseInsensitiveContains(searchText))
-        }
+    private var requestKey: String {
+        "\(searchText)|\(selectedGenre.id)|\(refreshID)"
     }
 
     var body: some View {
@@ -46,20 +33,21 @@ struct ContentView: View {
                     TextField("Rechercher un animé", text: $searchText)
                         .textFieldStyle(.roundedBorder)
                         .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                         .accessibilityLabel("Rechercher un animé")
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(genres, id: \.self) { genre in
+                            ForEach(AnimeGenreFilter.all) { genre in
                                 Button {
                                     selectedGenre = genre
                                 } label: {
-                                    Text(genre)
+                                    Text(genre.title)
                                         .font(.subheadline.weight(.medium))
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 9)
-                                        .background(selectedGenre == genre ? Color.orange : Color(.secondarySystemBackground))
-                                        .foregroundStyle(selectedGenre == genre ? .white : .primary)
+                                        .background(selectedGenre.id == genre.id ? Color.orange : Color(.secondarySystemBackground))
+                                        .foregroundStyle(selectedGenre.id == genre.id ? .white : .primary)
                                         .clipShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
@@ -67,56 +55,47 @@ struct ContentView: View {
                         }
                     }
 
-                    Text("À découvrir")
-                        .font(.title2.bold())
-
-                    ForEach(filteredAnime) { anime in
-                        HStack(spacing: 14) {
-                            RoundedRectangle(cornerRadius: 14)
-                                .fill(LinearGradient(colors: [.orange.opacity(0.85), .pink.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 76, height: 92)
-                                .overlay {
-                                    Image(systemName: "sparkles")
-                                        .font(.title2)
-                                        .foregroundStyle(.white)
-                                }
-                                .accessibilityHidden(true)
-
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(anime.title).font(.headline)
-                                Text("\(anime.genre) · \(anime.year)")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                Text("\(anime.episodes) épisodes")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 4)
-                            Button {
-                                if followedIDs.contains(anime.id) {
-                                    followedIDs.remove(anime.id)
-                                } else {
-                                    followedIDs.insert(anime.id)
-                                }
-                            } label: {
-                                Image(systemName: followedIDs.contains(anime.id) ? "checkmark" : "plus")
-                                    .font(.headline)
-                                    .foregroundStyle(followedIDs.contains(anime.id) ? .white : .orange)
-                                    .frame(width: 38, height: 38)
-                                    .background(followedIDs.contains(anime.id) ? Color.orange : Color.orange.opacity(0.12))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(followedIDs.contains(anime.id) ? "Retirer des suivis" : "Ajouter aux suivis")
+                    HStack {
+                        Text(searchText.isEmpty ? "Populaires" : "Résultats")
+                            .font(.title2.bold())
+                        Spacer()
+                        if isLoading {
+                            ProgressView()
+                                .tint(.orange)
+                                .accessibilityLabel("Chargement du catalogue")
                         }
-                        .padding(12)
-                        .background(Color(.secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
                     }
 
-                    if filteredAnime.isEmpty {
-                        ContentUnavailableView.search(text: searchText)
+                    if let errorMessage {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(errorMessage)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Button("Réessayer") { refreshID += 1 }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.orange)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                    } else if !isLoading && animeList.isEmpty {
+                        ContentUnavailableView(
+                            "Aucun résultat",
+                            systemImage: "magnifyingglass",
+                            description: Text("Essayez un autre titre ou un autre genre.")
+                        )
                     }
+
+                    ForEach(animeList) { anime in
+                        animeRow(anime)
+                    }
+
+                    Text("Catalogue fourni par Jikan · Données MyAnimeList")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 4)
                 }
                 .padding()
             }
@@ -124,5 +103,92 @@ struct ContentView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .tint(.orange)
+        .task(id: requestKey) {
+            do {
+                try await Task.sleep(nanoseconds: 1_100_000_000)
+            } catch {
+                return
+            }
+            await loadCatalog()
+        }
+    }
+
+    @ViewBuilder
+    private func animeRow(_ anime: Anime) -> some View {
+        HStack(spacing: 14) {
+            AsyncImage(url: anime.posterURL) { phase in
+                if let image = phase.image {
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(LinearGradient(colors: [.orange.opacity(0.85), .pink.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay {
+                            Image(systemName: phase.error == nil ? "sparkles" : "photo")
+                                .font(.title2)
+                                .foregroundStyle(.white)
+                        }
+                }
+            }
+            .frame(width: 76, height: 98)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .accessibilityLabel("Affiche de \(anime.displayTitle)")
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(anime.displayTitle)
+                    .font(.headline)
+                    .lineLimit(2)
+                Text(anime.genreSummary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    if let year = anime.year {
+                        Text(String(year))
+                    }
+                    if let episodes = anime.episodes {
+                        if anime.year != nil { Text("·") }
+                        Text("\(episodes) épisodes")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button {
+                if followedIDs.contains(anime.id) {
+                    followedIDs.remove(anime.id)
+                } else {
+                    followedIDs.insert(anime.id)
+                }
+            } label: {
+                Image(systemName: followedIDs.contains(anime.id) ? "checkmark" : "plus")
+                    .font(.headline)
+                    .foregroundStyle(followedIDs.contains(anime.id) ? .white : .orange)
+                    .frame(width: 38, height: 38)
+                    .background(followedIDs.contains(anime.id) ? Color.orange : Color.orange.opacity(0.12))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(followedIDs.contains(anime.id) ? "Retirer des suivis" : "Ajouter aux suivis")
+        }
+        .padding(12)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    @MainActor
+    private func loadCatalog() async {
+        isLoading = true
+        errorMessage = nil
+        do {
+            animeList = try await service.fetchAnime(query: searchText, genreID: selectedGenre.apiID)
+        } catch {
+            if Task.isCancelled { return }
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? "Une erreur est survenue. Réessayez."
+            animeList = []
+        }
+        isLoading = false
     }
 }

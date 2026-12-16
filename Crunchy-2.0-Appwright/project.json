@@ -1,0 +1,50 @@
+{
+  "allowedDomains" : [
+    "download.blender.org",
+    "archive.org",
+    "graphql.anilist.co",
+    "s4.anilist.co",
+    "api.mymemory.translated.net"
+  ],
+  "assetOrder" : [
+    "ROADMAP.md"
+  ],
+  "build" : {
+    "customFlags" : [
+
+    ],
+    "optimization" : "debug",
+    "sdkVersion" : "27.3",
+    "strictConcurrency" : "minimal",
+    "swiftMode" : 5
+  },
+  "bundleID" : "studio.blackpaw.guest.p71e30e2d",
+  "displayName" : "Crunchy-2.0-Appwright",
+  "fileOrder" : [
+    "AnimeDetailView.swift",
+    "ContentView.swift",
+    "CrunchyApp.swift",
+    "VideoLibrary.swift",
+    "PlayerView.swift",
+    "AniListModels.swift",
+    "AniListService.swift",
+    "BrowseState.swift",
+    "LibraryStore.swift",
+    "OrientationManager.swift",
+    "Translation.swift",
+    "ExternalSources.swift",
+    "AnimeCards.swift",
+    "HomeView.swift",
+    "DiscoverView.swift",
+    "MyListView.swift",
+    "PlayerLibraryView.swift",
+    "SettingsView.swift"
+  ],
+  "formatVersion" : 2,
+  "icon" : {
+    "symbol" : "app.fill",
+    "tint" : "teal"
+  },
+  "name" : "Crunchy-2.0-Appwright",
+  "template" : "blank"
+}
